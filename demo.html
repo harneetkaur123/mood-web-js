@@ -1,0 +1,750 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>CryptoPulse — Realtime Crypto Dashboard (Single File)</title>
+<style>
+  :root{
+    --bg: #0f1724;
+    --card: #111827;
+    --muted: #9aa4b2;
+    --accent: #38bdf8;
+    --success: #22c55e;
+    --danger: #ef4444;
+    --glass: rgba(255,255,255,0.04);
+    --glass-2: rgba(255,255,255,0.02);
+    --text: #e6eef6;
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+  }
+  [data-theme="light"]{
+    --bg: #f6f8fb;
+    --card: #ffffff;
+    --muted: #556075;
+    --accent: #0ea5e9;
+    --success: #16a34a;
+    --danger: #ef4444;
+    --glass: rgba(0,0,0,0.03);
+    --glass-2: rgba(0,0,0,0.02);
+    --text: #0b1220;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:linear-gradient(180deg,var(--bg) 0%, #07203a 100%);color:var(--text)}
+  .container{max-width:1100px;margin:28px auto;padding:20px;}
+  header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+  h1{font-size:20px;margin:0;display:flex;gap:8px;align-items:center}
+  .sub{color:var(--muted);font-size:13px}
+  .controls{display:flex;gap:8px;align-items:center}
+  .btn{background:var(--glass);border:1px solid rgba(255,255,255,0.03);padding:8px 12px;border-radius:10px;color:var(--text);cursor:pointer;font-size:13px}
+  .small{padding:6px 8px;font-size:13px;border-radius:8px}
+  .search{display:flex;gap:8px;align-items:center}
+  input[type="text"]{padding:8px 10px;border-radius:10px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:var(--text);min-width:220px}
+  main{display:grid;grid-template-columns:1fr 360px;gap:18px}
+  .panel{background:linear-gradient(180deg,var(--card), rgba(255,255,255,0.02));padding:14px;border-radius:12px;box-shadow: 0 6px 18px rgba(2,6,23,0.6);border:1px solid var(--glass-2)}
+  .watchlist{display:flex;flex-direction:column;gap:10px}
+  .symbol-card{display:flex;align-items:center;justify-content:space-between;padding:10px;border-radius:8px;background:linear-gradient(90deg, transparent, rgba(255,255,255,0.01));border:1px solid rgba(255,255,255,0.02)}
+  .sym-left{display:flex;gap:12px;align-items:center}
+  .sym-name{font-weight:600}
+  .sym-sub{font-size:12px;color:var(--muted)}
+  .price{font-weight:700}
+  .price.up{color:var(--success)}
+  .price.down{color:var(--danger)}
+  canvas{width:180px;height:48px;border-radius:6px;background:transparent}
+  .big{display:flex;flex-direction:column;gap:12px}
+  .market-top{display:flex;align-items:center;justify-content:space-between}
+  .chart-card{display:flex;gap:12px;align-items:center;padding:12px;border-radius:10px}
+  .chart-meta{display:flex;flex-direction:column;gap:6px}
+  .muted{color:var(--muted);font-size:13px}
+  .stat{display:flex;gap:10px;align-items:center}
+  .stat > div{font-size:13px}
+  .alerts{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+  .alert-row{display:flex;gap:8px;align-items:center}
+  label{font-size:13px;color:var(--muted)}
+  .footer{margin-top:14px;color:var(--muted);font-size:13px;text-align:center}
+  .chip{padding:6px 8px;border-radius:999px;background:var(--glass);font-size:13px;cursor:pointer}
+  .danger{color:var(--danger)}
+  @media(max-width:900px){main{grid-template-columns:1fr;}.container{padding:12px}}
+</style>
+</head>
+<body>
+<div class="container" id="app" data-theme="dark">
+  <header>
+    <div>
+      <h1>CryptoPulse <span class="sub">— Realtime Crypto Dashboard</span></h1>
+      <div class="sub" id="status">Connected: <span id="conn-status">—</span></div>
+    </div>
+    <div class="controls">
+      <div class="search">
+        <input id="symbol-input" placeholder="Add symbol e.g. BTCUSDT, ETHUSDT" />
+        <button class="btn small" id="add-btn">Add</button>
+      </div>
+      <button class="btn small" id="demo-btn" title="Toggle demo mode (simulated updates)">Demo</button>
+      <button class="btn small" id="theme-btn">Toggle Theme</button>
+      <button class="btn small" id="notif-btn">Enable Notifications</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="panel big">
+      <div class="market-top">
+        <div>
+          <div class="muted">Selected</div>
+          <div style="display:flex;gap:12px;align-items:center;margin-top:6px">
+            <div style="font-size:18px;font-weight:700" id="selected-symbol">—</div>
+            <div class="muted" id="selected-sub">pair</div>
+            <div id="price-now" style="font-weight:700;font-size:18px">—</div>
+          </div>
+        </div>
+        <div class="stat">
+          <div class="muted">24h Change</div>
+          <div id="change-24h" style="font-weight:700">—</div>
+        </div>
+      </div>
+
+      <div class="chart-card" style="margin-top:6px">
+        <canvas id="mini-chart" width="600" height="150"></canvas>
+        <div style="flex:1">
+          <div class="chart-meta">
+            <div class="muted">Last updated: <span id="last-updated">—</span></div>
+            <div class="muted">Volume (last candle): <span id="last-vol">—</span></div>
+            <div style="display:flex;gap:8px;margin-top:8px;align-items:center">
+              <button class="btn small" id="subscribe-btn">Subscribe WebSocket</button>
+              <button class="btn small" id="fetch-now">Refresh Candles</button>
+              <button class="btn small" id="export-csv">Export CSV</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:12px;margin-top:12px;flex-wrap:wrap">
+        <div class="panel" style="flex:1;min-width:220px">
+          <div class="muted">Set Price Alert</div>
+          <div style="display:flex;gap:8px;margin-top:8px">
+            <input id="alert-price" type="text" placeholder="target price (e.g. 42000)" />
+            <select id="alert-type">
+              <option value="above">Notify when ABOVE</option>
+              <option value="below">Notify when BELOW</option>
+            </select>
+            <button class="btn small" id="set-alert">Set</button>
+          </div>
+          <div class="alerts" id="alerts-list"></div>
+        </div>
+
+        <div class="panel" style="min-width:220px">
+          <div class="muted">Settings</div>
+          <div style="display:flex;gap:8px;margin-top:8px;align-items:center">
+            <label><input type="checkbox" id="sound-toggle" /> Sound on Alert</label>
+          </div>
+          <div style="margin-top:10px;font-size:13px;color:var(--muted)">
+            Note: This demo uses Binance public APIs for crypto (BTCUSDT, ETHUSDT etc.). For stocks you need an API key - replace fetch functions accordingly.
+          </div>
+        </div>
+      </div>
+
+      <div class="footer">Tip: Add symbols like <span class="chip">BTCUSDT</span> <span class="chip">ETHUSDT</span> <span class="chip">BNBUSDT</span></div>
+    </section>
+
+    <aside class="panel">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+        <div><strong>Watchlist</strong><div class="muted" style="font-size:12px">Saved locally</div></div>
+        <div><button class="btn small" id="clear-watch">Clear</button></div>
+      </div>
+
+      <div class="watchlist" id="watchlist"></div>
+    </aside>
+  </main>
+</div>
+
+<!-- Sound for alert -->
+<audio id="ping" src="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABAAZGF0YQAAAAA="></audio>
+
+<script>
+/*
+  CryptoPulse — Single-file Realtime Crypto Dashboard
+
+  Features (implemented):
+  - Add any symbol (USDT pairs like BTCUSDT) to watchlist
+  - Uses Binance REST API to fetch recent candle data to seed chart
+  - Uses Binance WebSocket trade stream for live price updates
+  - Simple canvas line chart (sparkline) of recent close prices
+  - Price alerts (above/below) with browser notifications + sound
+  - LocalStorage persistence for watchlist, alerts, settings
+  - Demo mode: simulated price updates (useful if WebSocket blocked)
+  - No external libraries
+
+  Notes / Limitations:
+  - Works best for crypto USDT pairs on Binance (lowercase stream names).
+  - Stocks need a separate API (AlphaVantage, Finnhub, IEX Cloud) and API key.
+  - Some browsers may block notifications until user allows permission.
+*/
+
+(() => {
+  // ---------- Config & State ----------
+  const state = {
+    watchlist: [], // {symbol, lastPrice, change24h, closeHistory:[]}
+    selected: null, // symbol
+    sockets: {}, // symbol -> WebSocket
+    alerts: [], // {id,symbol,price,type}
+    demoMode: false,
+    soundOn: false,
+    notifEnabled: false,
+  };
+
+  const $ = sel => document.querySelector(sel);
+  const $$ = sel => Array.from(document.querySelectorAll(sel));
+
+  // DOM
+  const el = {
+    connStatus: $('#conn-status'),
+    watchlist: $('#watchlist'),
+    addBtn: $('#add-btn'),
+    input: $('#symbol-input'),
+    selectedSymbol: $('#selected-symbol'),
+    selectedSub: $('#selected-sub'),
+    priceNow: $('#price-now'),
+    change24h: $('#change-24h'),
+    miniChart: document.getElementById('mini-chart'),
+    lastUpdated: $('#last-updated'),
+    lastVol: $('#last-vol'),
+    subscribeBtn: $('#subscribe-btn'),
+    fetchNow: $('#fetch-now'),
+    exportCsv: $('#export-csv'),
+    demoBtn: $('#demo-btn'),
+    themeBtn: $('#theme-btn'),
+    notifBtn: $('#notif-btn'),
+    setAlertBtn: $('#set-alert'),
+    alertPriceInput: $('#alert-price'),
+    alertTypeSelect: $('#alert-type'),
+    alertsList: $('#alerts-list'),
+    soundToggle: $('#sound-toggle'),
+    clearWatch: $('#clear-watch')
+  };
+
+  // LocalStorage keys
+  const LS = {
+    WATCH: 'cp_watchlist_v1',
+    ALERTS: 'cp_alerts_v1',
+    THEME: 'cp_theme_v1',
+    SETTINGS: 'cp_settings_v1'
+  };
+
+  // ---------- Utilities ----------
+  function persist() {
+    localStorage.setItem(LS.WATCH, JSON.stringify(state.watchlist));
+    localStorage.setItem(LS.ALERTS, JSON.stringify(state.alerts));
+    localStorage.setItem(LS.SETTINGS, JSON.stringify({demoMode: state.demoMode, soundOn: state.soundOn}));
+  }
+  function loadPersist() {
+    try {
+      const w = JSON.parse(localStorage.getItem(LS.WATCH) || '[]');
+      const a = JSON.parse(localStorage.getItem(LS.ALERTS) || '[]');
+      const s = JSON.parse(localStorage.getItem(LS.SETTINGS) || '{}');
+      state.watchlist = Array.isArray(w) ? w : [];
+      state.alerts = Array.isArray(a) ? a : [];
+      if (s) { state.demoMode = !!s.demoMode; state.soundOn = !!s.soundOn; }
+    } catch(e){ console.warn('loadPersist err', e) }
+  }
+
+  function showToast(msg, type='info') {
+    // inline minimal toast -> temporary DOM element
+    const d = document.createElement('div');
+    d.textContent = msg;
+    d.style.position = 'fixed';
+    d.style.right = '20px';
+    d.style.bottom = '20px';
+    d.style.background = 'rgba(0,0,0,0.75)';
+    d.style.color = '#fff';
+    d.style.padding = '10px 14px';
+    d.style.borderRadius = '8px';
+    d.style.zIndex = 9999;
+    document.body.appendChild(d);
+    setTimeout(()=> d.style.opacity = '0.0', 2500);
+    setTimeout(()=> d.remove(), 3200);
+  }
+
+  function uid(prefix='id') { return prefix + '_' + Math.random().toString(36).slice(2,9); }
+
+  // Convert symbol to Binance stream name
+  function streamNameFor(symbol){ return symbol.toLowerCase() + '@trade'; }
+
+  // ---------- Binance API Helpers ----------
+  async function fetchRecentCloses(symbol, interval='1m', limit=60){
+    // returns array of close prices (floats) and last volume, and array of kline objects
+    try {
+      const url = `https://api.binance.com/api/v3/klines?symbol=${symbol.toUpperCase()}&interval=${interval}&limit=${limit}`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('Klines fetch failed: ' + res.status);
+      const data = await res.json();
+      // each kline: [ openTime, open, high, low, close, volume, closeTime, ... ]
+      const closes = data.map(k => parseFloat(k[4]));
+      const vols = data.map(k => parseFloat(k[5]));
+      return {closes, vols, raw:data};
+    } catch (err){
+      console.warn('fetchRecentCloses err', err);
+      return {closes:[], vols:[], raw:[]};
+    }
+  }
+
+  // ---------- Chart (canvas) ----------
+  function drawSparkline(canvas, values, options={}){
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0,0,w,h);
+    if (!values || values.length===0) return;
+    const max = Math.max(...values);
+    const min = Math.min(...values);
+    const pad = 6;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i=0;i<values.length;i++){
+      const x = pad + (i/(values.length-1)) * (w - pad*2);
+      const y = h - pad - ((values[i]-min)/(max-min || 1)) * (h - pad*2);
+      if (i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+    }
+    // gradient stroke
+    const grad = ctx.createLinearGradient(0,0,w,0);
+    grad.addColorStop(0, 'rgba(56,189,248,0.9)');
+    grad.addColorStop(1, 'rgba(34,197,94,0.9)');
+    ctx.strokeStyle = grad;
+    ctx.stroke();
+
+    // fill under curve (subtle)
+    ctx.lineTo(w-pad, h-pad);
+    ctx.lineTo(pad, h-pad);
+    ctx.closePath();
+    const g2 = ctx.createLinearGradient(0,0,0,h);
+    g2.addColorStop(0, 'rgba(56,189,248,0.08)');
+    g2.addColorStop(1, 'rgba(34,197,94,0.02)');
+    ctx.fillStyle = g2;
+    ctx.fill();
+  }
+
+  // ---------- WebSocket (per symbol) ----------
+  function openSocketFor(symbol){
+    if (state.sockets[symbol]) return state.sockets[symbol];
+    const stream = streamNameFor(symbol);
+    const url = `wss://stream.binance.com:9443/ws/${stream}`;
+    try {
+      const ws = new WebSocket(url);
+      ws.onopen = () => {
+        console.log('WS open', symbol);
+        el.connStatus.textContent = 'Connected';
+      };
+      ws.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(ev.data);
+          // trade message structure: {e:'trade',E:...,s:'BTCUSDT',p:'price',q:'qty',...}
+          const sym = msg.s || symbol;
+          const price = parseFloat(msg.p || msg.price || msg.c || 0);
+          const time = msg.T || Date.now();
+          // update state
+          updatePrice(sym, price, time);
+        } catch(e){ console.warn('ws msg parse err', e) }
+      };
+      ws.onerror = (e) => {
+        console.warn('WS error', e);
+        el.connStatus.textContent = 'WS Error';
+      };
+      ws.onclose = () => {
+        console.log('WS closed for', symbol);
+        el.connStatus.textContent = 'Disconnected';
+        delete state.sockets[symbol];
+      };
+      state.sockets[symbol] = ws;
+      return ws;
+    } catch(e){
+      console.warn('openSocketFor err', e);
+    }
+  }
+
+  // Demo: simulated updates
+  function startDemoFor(symbol){
+    // random walk based on last price
+    const interval = setInterval(()=>{
+      const item = state.watchlist.find(w=>w.symbol===symbol);
+      if(!item) { clearInterval(interval); return; }
+      const last = item.lastPrice || (item.closeHistory && item.closeHistory[item.closeHistory.length-1]) || 100;
+      const change = (Math.random()-0.5) * last * 0.002; // small change
+      const newp = +(last + change).toFixed(6);
+      updatePrice(symbol, newp, Date.now());
+    }, 900 + Math.random()*700);
+    state.sockets[symbol] = { demoInterval: interval, close: ()=> clearInterval(interval) };
+  }
+
+  // ---------- Price update handling ----------
+  function updatePrice(symbol, price, ts=Date.now()){
+    symbol = symbol.toUpperCase();
+    let item = state.watchlist.find(w=>w.symbol===symbol);
+    if (!item){
+      // auto-add to watchlist with minimal data
+      item = {symbol, lastPrice: price, change24h:0, closeHistory: [price]};
+      state.watchlist.push(item);
+      renderWatchlist();
+    }
+    const old = item.lastPrice || price;
+    item.lastPrice = price;
+    // update change24h approximate (we used first closeHistory as seed)
+    if (item.closeHistory && item.closeHistory.length){
+      const ref = item.closeHistory[0];
+      item.change24h = ((price - ref)/ref)*100;
+    }
+    // push to selected's history
+    if (!item.closeHistory) item.closeHistory = [];
+    item.closeHistory.push(price);
+    if (item.closeHistory.length>120) item.closeHistory.shift();
+
+    // if selected -> update main panel
+    if (state.selected === symbol) {
+      renderSelected(item);
+    }
+    // update watchlist item
+    renderWatchlist();
+
+    // check alerts
+    checkAlertsFor(symbol, price);
+  }
+
+  // Alerts
+  function checkAlertsFor(symbol, price){
+    const toFire = state.alerts.filter(a => !a.fired && a.symbol===symbol && (
+      (a.type==='above' && price >= a.price) || (a.type==='below' && price <= a.price)
+    ));
+    toFire.forEach(a=>{
+      a.fired = true;
+      persist();
+      notifyAlert(a, price);
+      renderAlerts();
+    });
+  }
+
+  function notifyAlert(alert, currentPrice){
+    const msg = `${alert.symbol} ${alert.type==='above' ? '≥' : '≤'} ${alert.price} — current ${currentPrice}`;
+    // in-page
+    showToast('ALERT: ' + msg);
+    // desktop notification
+    if (state.notifEnabled && "Notification" in window && Notification.permission === "granted") {
+      new Notification('CryptoPulse Alert', { body: msg });
+    }
+    // sound
+    if (state.soundOn) {
+      const s = document.getElementById('ping');
+      s.currentTime = 0;
+      s.play().catch(()=>{});
+    }
+  }
+
+  // ---------- UI Rendering ----------
+  function renderWatchlist(){
+    el.watchlist.innerHTML = '';
+    state.watchlist.forEach(item=>{
+      const div = document.createElement('div');
+      div.className = 'symbol-card';
+      const left = document.createElement('div');
+      left.className = 'sym-left';
+      left.innerHTML = `<div style="width:44px;height:44px;border-radius:8px;background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);display:flex;align-items:center;justify-content:center;font-weight:700">${item.symbol.slice(0,3)}</div>
+                        <div>
+                          <div class="sym-name">${item.symbol}</div>
+                          <div class="sym-sub">${item.change24h ? item.change24h.toFixed(2) + '%' : ''}</div>
+                        </div>`;
+      const right = document.createElement('div');
+      right.style.display='flex';
+      right.style.alignItems='center';
+      right.style.gap='10px';
+      const priceEl = document.createElement('div');
+      priceEl.className = 'price ' + ((item.lastPrice && item.closeHistory && item.closeHistory[item.closeHistory.length-2] && item.lastPrice >= item.closeHistory[item.closeHistory.length-2]) ? 'up' : 'down');
+      priceEl.textContent = item.lastPrice ? (+item.lastPrice).toFixed(6) : '—';
+      const canvas = document.createElement('canvas');
+      canvas.width = 180; canvas.height = 48;
+      // click to select
+      div.addEventListener('click', (e)=>{
+        // avoid click when pressing remove
+        if (e.target && e.target.dataset && e.target.dataset.action) return;
+        selectSymbol(item.symbol);
+      });
+      const removeBtn = document.createElement('button');
+      removeBtn.className = 'btn small';
+      removeBtn.textContent = 'Remove';
+      removeBtn.dataset.action = 'remove';
+      removeBtn.addEventListener('click', (ev)=>{
+        ev.stopPropagation();
+        removeFromWatch(item.symbol);
+      });
+      const alertBtn = document.createElement('button');
+      alertBtn.className = 'btn small';
+      alertBtn.textContent = 'Alert';
+      alertBtn.addEventListener('click', (ev)=>{
+        ev.stopPropagation();
+        // prefills alert price input and symbol
+        $('#symbol-input').value = item.symbol;
+        $('#alert-price').value = item.lastPrice ? (+item.lastPrice).toFixed(6) : '';
+      });
+
+      right.appendChild(priceEl);
+      right.appendChild(canvas);
+      right.appendChild(alertBtn);
+      right.appendChild(removeBtn);
+
+      div.appendChild(left);
+      div.appendChild(right);
+      el.watchlist.appendChild(div);
+
+      // draw sparkline
+      drawSparkline(canvas, item.closeHistory || []);
+    });
+  }
+
+  function renderSelected(item){
+    el.selectedSymbol.textContent = item.symbol;
+    el.selectedSub.textContent = 'USDT pair';
+    el.priceNow.textContent = item.lastPrice ? (+item.lastPrice).toFixed(6) : '—';
+    const ch = item.change24h || 0;
+    el.change24h.textContent = (ch>=0?'+':'') + ch.toFixed(2) + '%';
+    el.change24h.style.color = ch>=0 ? 'var(--success)' : 'var(--danger)';
+    el.lastUpdated.textContent = new Date().toLocaleTimeString();
+    el.lastVol.textContent = item.lastVolume ? item.lastVolume : '—';
+    // chart
+    drawSparkline(el.miniChart, item.closeHistory || []);
+  }
+
+  function renderAlerts(){
+    el.alertsList.innerHTML = '';
+    state.alerts.forEach(a=>{
+      const r = document.createElement('div');
+      r.className='alert-row';
+      r.innerHTML = `<div style="flex:1">${a.symbol} ${a.type==='above'? '≥':'≤'} ${a.price.toFixed(6)} ${a.fired? '<span class="muted"> (fired)</span>':''}</div>
+                     <div><button class="btn small" data-id="${a.id}" data-action="remove">Remove</button></div>`;
+      el.alertsList.appendChild(r);
+    });
+    // attach remove handlers
+    el.alertsList.querySelectorAll('button').forEach(b=>{
+      b.addEventListener('click', ()=>{
+        const id = b.dataset.id;
+        state.alerts = state.alerts.filter(x=>x.id!==id);
+        persist();
+        renderAlerts();
+      });
+    });
+  }
+
+  // ---------- User actions ----------
+  function addToWatch(symbol){
+    symbol = symbol.toUpperCase().trim();
+    if (!/^[A-Z0-9]+$/.test(symbol)) { showToast('Invalid symbol'); return; }
+    if (state.watchlist.find(w=>w.symbol===symbol)){ showToast('Already in watchlist'); return; }
+    const item = {symbol, lastPrice:null, change24h:0, closeHistory:[]};
+    state.watchlist.push(item);
+    persist();
+    renderWatchlist();
+    // seed candles and open socket
+    seedAndSubscribe(symbol);
+    selectSymbol(symbol);
+  }
+
+  function removeFromWatch(symbol){
+    state.watchlist = state.watchlist.filter(w=>w.symbol!==symbol);
+    // close socket if open
+    if (state.sockets[symbol] && state.sockets[symbol].close) {
+      try { state.sockets[symbol].close(); } catch(e){}
+    } else if (state.sockets[symbol] && state.sockets[symbol].demoInterval){
+      clearInterval(state.sockets[symbol].demoInterval);
+    }
+    delete state.sockets[symbol];
+    if (state.selected === symbol) state.selected = state.watchlist.length ? state.watchlist[0].symbol : null;
+    persist();
+    renderWatchlist();
+    if (state.selected) selectSymbol(state.selected);
+    else { el.selectedSymbol.textContent = '—'; el.priceNow.textContent = '—'; }
+  }
+
+  function selectSymbol(symbol){
+    state.selected = symbol;
+    const item = state.watchlist.find(w=>w.symbol===symbol);
+    if (item) renderSelected(item);
+  }
+
+  async function seedAndSubscribe(symbol){
+    // fetch recent closes and open WS
+    const res = await fetchRecentCloses(symbol, '1m', 60);
+    const item = state.watchlist.find(w=>w.symbol===symbol);
+    if (item){
+      item.closeHistory = res.closes.length ? res.closes : (item.closeHistory || []);
+      // set approximate lastPrice
+      if (res.closes.length) item.lastPrice = res.closes[res.closes.length-1];
+      // set last volume
+      item.lastVolume = res.vols.length ? res.vols[res.vols.length-1] : null;
+      // set change24h approx using first close
+      if (item.closeHistory.length) item.change24h = ((item.lastPrice - item.closeHistory[0]) / item.closeHistory[0]) * 100;
+      persist();
+      renderWatchlist();
+      if (state.demoMode) startDemoFor(symbol);
+      else openSocketFor(symbol);
+    }
+  }
+
+  // ---------- Alerts actions ----------
+  function setAlertFor(symbol, price, type='above'){
+    symbol = symbol.toUpperCase().trim();
+    if (!symbol || isNaN(price)) { showToast('Invalid alert'); return; }
+    const a = {id: uid('alert'), symbol, price:Number(price), type, fired:false};
+    state.alerts.push(a);
+    persist();
+    renderAlerts();
+    showToast('Alert set');
+  }
+
+  // ---------- CSV export ----------
+  function exportCSVFor(symbol){
+    const item = state.watchlist.find(w=>w.symbol===symbol);
+    if (!item || !item.closeHistory) { showToast('No data'); return; }
+    const rows = [['index','close']];
+    item.closeHistory.forEach((c,i)=> rows.push([i,c]));
+    const csv = rows.map(r=> r.join(',')).join('\n');
+    const blob = new Blob([csv], {type:'text/csv'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${symbol}_history.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  // ---------- Notifications permission ----------
+  async function enableNotifications(){
+    if (!("Notification" in window)) { alert('Notifications not supported'); return; }
+    if (Notification.permission === "granted") {
+      state.notifEnabled = true;
+      showToast('Notifications already granted');
+    } else {
+      const p = await Notification.requestPermission();
+      state.notifEnabled = (p === 'granted');
+      showToast('Notification permission: ' + p);
+    }
+  }
+
+  // ---------- Events ----------
+  el.addBtn.addEventListener('click', ()=> {
+    const v = el.input.value.trim();
+    if (!v) { showToast('Enter symbol'); return; }
+    addToWatch(v);
+    el.input.value = '';
+  });
+
+  document.addEventListener('keydown', (e)=>{
+    if (e.key === 'Enter') {
+      const v = el.input.value.trim();
+      if (v) { addToWatch(v); el.input.value=''; }
+    }
+  });
+
+  el.demoBtn.addEventListener('click', ()=>{
+    state.demoMode = !state.demoMode;
+    el.demoBtn.textContent = state.demoMode ? 'Demo: ON' : 'Demo';
+    // restart sockets in demo mode
+    Object.keys(state.sockets).forEach(sym=>{
+      if (state.sockets[sym] && state.sockets[sym].close) {
+        try { state.sockets[sym].close(); } catch(e){}
+      }
+      delete state.sockets[sym];
+    });
+    state.watchlist.forEach(w=>{
+      if (state.demoMode) startDemoFor(w.symbol);
+      else seedAndSubscribe(w.symbol);
+    });
+    persist();
+  });
+
+  el.themeBtn.addEventListener('click', ()=>{
+    const app = document.getElementById('app');
+    const cur = app.getAttribute('data-theme') || 'dark';
+    const nxt = cur === 'dark' ? 'light' : 'dark';
+    app.setAttribute('data-theme', nxt);
+    localStorage.setItem(LS.THEME, nxt);
+  });
+
+  el.notifBtn.addEventListener('click', ()=> enableNotifications());
+
+  el.subscribeBtn.addEventListener('click', ()=>{
+    if (!state.selected) { showToast('Select symbol'); return; }
+    const sym = state.selected;
+    if (state.demoMode) { showToast('In demo mode, using simulated updates'); return; }
+    openSocketFor(sym);
+    showToast('Subscribed to ' + sym);
+  });
+
+  el.fetchNow.addEventListener('click', ()=>{
+    if (!state.selected) { showToast('Select symbol'); return; }
+    seedAndSubscribe(state.selected);
+  });
+
+  el.exportCsv.addEventListener('click', ()=>{
+    if (!state.selected) { showToast('Select symbol'); return; }
+    exportCSVFor(state.selected);
+  });
+
+  el.setAlertBtn.addEventListener('click', ()=>{
+    const sym = $('#symbol-input').value.trim() || state.selected;
+    const price = parseFloat(el.alertPriceInput.value);
+    const type = el.alertTypeSelect.value;
+    if (!sym) { showToast('Select or enter symbol'); return; }
+    setAlertFor(sym, price, type);
+  });
+
+  el.soundToggle.addEventListener('change', (e)=>{
+    state.soundOn = e.target.checked;
+    persist();
+  });
+
+  el.clearWatch.addEventListener('click', ()=>{
+    if (!confirm('Clear watchlist?')) return;
+    state.watchlist = [];
+    // close sockets
+    Object.keys(state.sockets).forEach(k=>{
+      if (state.sockets[k] && state.sockets[k].close) try{ state.sockets[k].close(); }catch(e){}
+      if (state.sockets[k] && state.sockets[k].demoInterval) clearInterval(state.sockets[k].demoInterval);
+      delete state.sockets[k];
+    });
+    state.selected = null;
+    persist();
+    renderWatchlist();
+    renderAlerts();
+    showToast('Cleared');
+  });
+
+  // ---------- Init ----------
+  async function init(){
+    loadPersist();
+    // apply theme
+    const savedTheme = localStorage.getItem(LS.THEME) || 'dark';
+    document.getElementById('app').setAttribute('data-theme', savedTheme);
+    // apply settings
+    el.demoBtn.textContent = state.demoMode ? 'Demo: ON' : 'Demo';
+    el.soundToggle.checked = state.soundOn;
+    // restore watchlist and seed
+    if (state.watchlist.length === 0){
+      // default symbols
+      ['BTCUSDT','ETHUSDT','BNBUSDT'].forEach(s=> state.watchlist.push({symbol:s, lastPrice:null, change24h:0, closeHistory:[]}));
+    }
+    renderWatchlist();
+    renderAlerts();
+    // seed and subscribe
+    for (const w of state.watchlist){
+      await seedAndSubscribe(w.symbol);
+      // small delay to avoid bursting
+      await new Promise(r=>setTimeout(r, 150));
+    }
+    // select first by default
+    if (state.watchlist.length) selectSymbol(state.watchlist[0].symbol);
+
+    // ping update status
+    setInterval(()=> {
+      el.connStatus.textContent = Object.keys(state.sockets).length ? 'Connected' : (state.demoMode ? 'Demo Mode' : 'Idle');
+    }, 1200);
+  }
+
+  // Run init
+  init();
+})();
+</script>
+</body>
+</html>

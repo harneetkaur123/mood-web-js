@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Your Mood</title>
+    <link rel="stylesheet" type="text/css" href="style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.0/css/all.min.css" integrity="sha512-DxV+EoADOkOygM4IR9yXP8Sb2qwgidEmeqAEmDKIOfPRQZOWbXCzLC6vjbZyy0vPisbH2SyW27+ddLVCN+OMzQ==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+
+</head>
+<body id="page2-body">
+     <div>
+            <ul class="nav-ul">
+                <li id="History">See History</li>
+                <li id="logout">Log Out</li>
+            </ul>
+        </div>
+        <div class="history-page">
+            <button id="cross"><i class="fa-solid fa-xmark"></i></button>
+            <ul id="ul">
+                
+            </ul>
+        </div>
+       <div class="container">
+           <div class="gif-image"></div>
+           <div class="exercises"></div>
+           <div class="add-notes">
+            <div class="add-box">
+             <h1>Add Notes</h1>
+              <button class="Add-notes">+</button>
+              </div>
+              <div class="note-box">
+              <div class="notes ">
+                 <h2 id="quote"></h2>
+                 <div class="text-box">
+                 <textarea placeholder="Enter your feelings...." id="texetarea"></textarea>
+                 <button class="Add-btn">Add</button>
+                 </div>
+              </div>
+              </div>
+           </div>
+       </div> 
+    <script src="script2.js"></script>
+     <script>
+    window.__clerk_publishable_key = "pk_test_anVzdC1sYWR5YnVnLTEzLmNsZXJrLmFjY291bnRzLmRldiQ";
+    window.__clerk_frontend_api = "just-ladybug-13.clerk.accounts.dev";
+  </script>
+
+  <!-- Clerk SDK -->
+  <script async crossorigin="anonymous"
+    src="https://just-ladybug-13.clerk.accounts.dev/npm/@clerk/clerk-js@latest/dist/clerk.browser.js"
+    type="text/javascript"></script>
+
+  <!-- Clerk Logic -->
+  <script>
+    window.addEventListener('load', async () => {
+      await Clerk.load();
+      document.getElementById("logout").addEventListener("click", async () => {
+        await Clerk.signOut();
+        window.location.href = "index.html"; // logout hone ke baad wapas login
+      });
+    });
+  </script>
+</body>
+</html>
